@@ -58,6 +58,16 @@ exports.updateUser = async (req, res) => {
   const pictureData = req?.file
   const isUserRemovingPfp = req.query.del
   
+  // Reject a username that already belongs to another user (issue #34).
+  // Without this the unique constraint throws inside this async handler,
+  // which Express 4 doesn't catch, and the server process crashes.
+  if (username) {
+    const existingUser = await User.findByUsername(username);
+    if (existingUser && existingUser.id !== userToModify) {
+      return res.status(409).send({ message: "Username is already taken." });
+    }
+  }
+
   const userInformation = {
     username,
     about_me,
@@ -71,13 +81,17 @@ exports.updateUser = async (req, res) => {
   const imageName = await User.getProfilePicture(userToModify)
   
   // Update S3
-  if (isUserRemovingPfp || pictureData && imageName) {
+  if (imageName && (isUserRemovingPfp || pictureData)) {
     // Delete image from S3
     const command = new DeleteObjectCommand({
       Bucket: process.env.S3_BUCKET_NAME,
       Key: imageName,
     });
-    await s3.send(command);
+    try {
+      await s3.send(command);
+    } catch (error) {
+      console.error("Failed to delete old profile picture from S3:", error);
+    }
   }
 
   // Update database entry
@@ -91,8 +105,17 @@ exports.updateUser = async (req, res) => {
     userInformation.profile_pic_name = pictureData.key
   }
 
-  const updatedUser = await User.update(userToModify, userInformation);
-  return res.send(updatedUser)
+  try {
+    const updatedUser = await User.update(userToModify, userInformation);
+    return res.send(updatedUser);
+  } catch (error) {
+    // Still guard the race where another user claims the name in between
+    if (error.code === "23505") {
+      return res.status(409).send({ message: "Username is already taken." });
+    }
+    console.error(error);
+    return res.status(500).send({ message: "Failed to update user." });
+  }
 };
 
 exports.deleteUser = async (req, res) => {

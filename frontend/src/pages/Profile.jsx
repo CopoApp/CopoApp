@@ -112,13 +112,17 @@ export default function EditProfile() {
         payload,
         pfpRef.current
       );
-      if (error) throw new Error(updateError);
-      setUserProfile(updatedUserProfile, updateError);
+      if (updateError) throw updateError;
+      setUserProfile(updatedUserProfile);
       setIsEditing(false);
       // Reset the pfpRef
       pfpRef.current = '';
     } catch (err) {
-      setError('Failed to save profile changes. Please try again.');
+      setError(
+        err?.cause === 409
+          ? 'That username is already taken. Please choose another one.'
+          : 'Failed to save profile changes. Please try again.'
+      );
     }
   };
 
