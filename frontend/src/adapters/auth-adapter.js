@@ -24,3 +24,7 @@ export const logUserOut = async () => {
 export const checkForLoggedInUser = async () => {
   return await fetchHandler(`${baseUrl}/me`);
 };
+
+// The server refuses login/register while a (valid) session exists.
+export const isSessionInProgressError = (error) =>
+  error?.cause === 400 && /session in progress/i.test(error.message);

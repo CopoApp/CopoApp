@@ -1,6 +1,10 @@
 import { useContext, useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import { logUserIn } from '../adapters/auth-adapter';
+import {
+  logUserIn,
+  checkForLoggedInUser,
+  isSessionInProgressError,
+} from '../adapters/auth-adapter';
 import CurrentUserContext from '../contexts/current-user-context';
 import { NavLink } from 'react-router-dom';
 
@@ -48,6 +52,15 @@ export default function LoginPage() {
 
     // Handle invalid password (401)
     if (error && error.cause === 401) return setErrorText(`Incorrect Password`);
+
+    // Already signed in (e.g. in another tab): pick that session up
+    if (isSessionInProgressError(error)) {
+      const [sessionUser] = await checkForLoggedInUser();
+      if (sessionUser) {
+        setCurrentUser(sessionUser);
+        return navigate(`/feed`);
+      }
+    }
 
     if (error) {
       console.error(error);
