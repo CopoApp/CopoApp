@@ -46,10 +46,17 @@ export const fetchHandler = async (url, options = {}) => {
     const response = await fetch(url, options);
 
     const { ok, status, headers } = response;
-    if (!ok)
-      throw new Error(`Fetch failed with status - ${status}`, {
-        cause: status,
-      });
+    if (!ok) {
+      // Prefer the server's own message (e.g. "Session in progress...")
+      let message = `Fetch failed with status - ${status}`;
+      try {
+        const body = await response.json();
+        if (body?.message) message = body.message;
+      } catch {
+        // Not JSON; keep the generic message
+      }
+      throw new Error(message, { cause: status });
+    }
 
     const isJson = (headers.get('content-type') || '').includes('application/json');
     const responseData = await (isJson ? response.json() : response.text());

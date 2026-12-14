@@ -1,7 +1,11 @@
 import { useContext, useState } from 'react';
 import { useNavigate, Navigate, Link } from 'react-router-dom';
 import CurrentUserContext from '../contexts/current-user-context';
-import { registerUser } from '../adapters/auth-adapter';
+import {
+  registerUser,
+  checkForLoggedInUser,
+  isSessionInProgressError,
+} from '../adapters/auth-adapter';
 import { NavLink } from 'react-router-dom';
 import { Card, TextField, Text, Heading, Button, Flex, Callout } from '@radix-ui/themes';
 
@@ -49,20 +53,23 @@ export default function SignUpPage() {
 
     const [user, error] = await registerUser({ username, email, password });
 
-    if (error && error.cause === 400)
+    // Already signed in (e.g. in another tab): pick that session up
+    if (isSessionInProgressError(error)) {
+      const [sessionUser] = await checkForLoggedInUser();
+      if (sessionUser) {
+        setCurrentUser(sessionUser);
+        return navigate('/feed');
+      }
       return setErrorText(
         `There is currently an ongoing session please log out or clear cookies first.`
       );
+    }
 
     // Handle only unique emails and usernames
     if (error && error.cause === 409)
       return setErrorText(
         `User with same email or username already exists. Please try again with a different email and username.`
       );
-
-    if (error) {
-      return setErrorText(error.message);
-    }
 
     if (error) return setErrorText(error.message);
 
